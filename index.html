@@ -4232,23 +4232,20 @@ if (event.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED && isShortVideoScre
           ` : ''}
 
           ${isNoor ? `
-            <div class="grid grid-cols-2 gap-2">
-              <button onclick="stepNoorStudyWord(-1)" ${noorStudyIdx <= 0 ? 'disabled' : ''} class="py-2.5 rounded-xl text-xs font-bold border border-white/10 ${noorStudyIdx <= 0 ? 'bg-slate-900/40 text-slate-600 cursor-not-allowed' : 'bg-slate-800/90 hover:bg-slate-700 text-slate-200'}">
+            <div class="flex items-stretch gap-2">
+              <button onclick="stepNoorStudyWord(-1)" ${noorStudyIdx <= 0 ? 'disabled' : ''} class="shrink-0 px-3.5 py-2.5 rounded-xl text-xs font-bold border border-white/10 ${noorStudyIdx <= 0 ? 'bg-slate-900/40 text-slate-600 cursor-not-allowed' : 'bg-slate-800/90 hover:bg-slate-700 text-slate-200'}">
                 ◀ Prev Word
               </button>
-              <button onclick="stepNoorStudyWord(1)" ${noorStudyIdx >= info.todayWords.length - 1 ? 'disabled' : ''} class="py-2.5 rounded-xl text-xs font-bold border border-white/10 ${noorStudyIdx >= info.todayWords.length - 1 ? 'bg-slate-900/40 text-slate-600 cursor-not-allowed' : 'bg-slate-800/90 hover:bg-slate-700 text-slate-200'}">
-                Next Word ▶
-              </button>
+              ${isAlreadyLearned ? `
+                <button onclick="stepNoorStudyWord(1)" ${noorStudyIdx >= info.todayWords.length - 1 ? 'disabled' : ''} class="flex-1 py-2.5 px-2 rounded-xl text-xs font-bold text-center bg-emerald-950/60 text-emerald-300 border border-emerald-400/30 ${noorStudyIdx >= info.todayWords.length - 1 ? 'opacity-70 cursor-not-allowed' : 'hover:bg-emerald-900/60'}">
+                  ✓ Word #${noorStudyIdx + 1} Learned · Next ▶
+                </button>
+              ` : `
+                <button onclick="completeFlashcardWord(${w.num || 0})" class="flex-1 btn-battle py-2.5 px-2.5 rounded-xl text-xs font-extrabold tracking-wide shadow-lg shadow-pink-500/20 leading-tight">
+                  ✅ Mark Learned &amp; Next Word (+50 XP)
+                </button>
+              `}
             </div>
-            ${isAlreadyLearned ? `
-              <div class="w-full py-2.5 rounded-xl text-xs font-bold text-center bg-emerald-950/60 text-emerald-300 border border-emerald-400/30">
-                ✓ Word #${noorStudyIdx + 1} Already Learned Today
-              </div>
-            ` : `
-              <button onclick="completeFlashcardWord(${w.num || 0})" class="w-full btn-battle py-3 rounded-xl text-xs font-extrabold tracking-wide shadow-lg shadow-pink-500/20">
-                ✅ Mark Learned &amp; Next Word (+50 XP)
-              </button>
-            `}
           ` : `
             <div class="grid grid-cols-2 gap-2">
               <button onclick="stepWorldStudyWord(-1)" ${world.activeWordIdx <= 0 ? 'disabled' : ''} class="py-2.5 rounded-xl text-xs font-bold border border-white/10 ${world.activeWordIdx <= 0 ? 'bg-slate-900/40 text-slate-600 cursor-not-allowed' : 'bg-slate-800/90 hover:bg-slate-700 text-slate-200'}">
