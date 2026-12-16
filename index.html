@@ -813,7 +813,14 @@
       const committed = !!(state.apps.commitments && state.apps.commitments[appId]?.agreed);
       if (!committed) {
         state.activeTab = 'apps';
-        render();
+        if (state.activeTab === 'apps' && state.apps && state.apps.inAppView) {
+      try {
+        if (!(window.history.state && window.history.state.sqInApp)) {
+          window.history.pushState({ sqInApp: true, worldId: state.apps.activeWorldId, subTab: state.apps.appsSubTab || 'world' }, '');
+        }
+      } catch (e) {}
+    }
+    render();
         if (appId === 'noor') {
           openAppConditionModal('noor', 'Noor App (Aman)', '10 Arabic words & 5 prayers daily', 'Quranic Vocabulary & Prayer Mastery', '600 Words in 60 Days');
         } else if (appId === 'subconscious') {
@@ -1296,11 +1303,65 @@
       return JSON.stringify(clone);
     }
 
+    function ensureAppsWorldsIntegrity(appsObj) {
+      if (!appsObj || typeof appsObj !== 'object') return;
+      if (!Array.isArray(appsObj.learningTargets)) appsObj.learningTargets = [];
+      if (!appsObj.commitments || typeof appsObj.commitments !== 'object') appsObj.commitments = {};
+      if (!Array.isArray(appsObj.challengeHistory)) appsObj.challengeHistory = [];
+      if (!Array.isArray(appsObj.worlds)) appsObj.worlds = [];
+      const defaultWorlds = (DEFAULT_STATE && DEFAULT_STATE.apps && Array.isArray(DEFAULT_STATE.apps.worlds)) ? DEFAULT_STATE.apps.worlds : [];
+      defaultWorlds.forEach(dw => {
+        let existing = appsObj.worlds.find(w => w && w.id === dw.id);
+        if (!existing) {
+          appsObj.worlds.push(JSON.parse(JSON.stringify(dw)));
+        } else {
+          if (typeof existing.xp !== 'number') existing.xp = dw.xp || 0;
+          if (typeof existing.xpMax !== 'number' || existing.xpMax <= 0) existing.xpMax = dw.xpMax || 500;
+          if (typeof existing.day !== 'number' || existing.day < 1) existing.day = dw.day || 1;
+          if (typeof existing.streak !== 'number') existing.streak = dw.streak || 0;
+          if (typeof existing.activeWordIdx !== 'number') existing.activeWordIdx = 0;
+          if (!Array.isArray(existing.words)) existing.words = Array.isArray(dw.words) ? JSON.parse(JSON.stringify(dw.words)) : [];
+          if (dw.id === 'noor') {
+            if (!Array.isArray(existing.prayers) || existing.prayers.length === 0) {
+              existing.prayers = JSON.parse(JSON.stringify(dw.prayers));
+            }
+            if (!Array.isArray(existing.todayLearnedNums)) existing.todayLearnedNums = [];
+            if (!Array.isArray(existing.reflections)) existing.reflections = [];
+          }
+        }
+      });
+      if (typeof getAppsCatalogList === 'function') {
+        const cat = getAppsCatalogList();
+        Object.keys(appsObj.commitments).forEach(cid => {
+          if (appsObj.commitments[cid] && appsObj.commitments[cid].agreed && !appsObj.worlds.some(w => w && w.id === cid)) {
+            const meta = cat.find(c => c.id === cid);
+            appsObj.worlds.push({
+              id: cid,
+              name: meta ? meta.name : cid,
+              subtitle: meta ? meta.desc : 'Daily mastery challenge',
+              tier: 'Tier 1: Beginner',
+              track: meta ? meta.desc : 'Daily Mastery',
+              xp: 0,
+              xpMax: 500,
+              day: 1,
+              streak: 0,
+              combo: 1.0,
+              dailyPace: 1,
+              words: [],
+              activeWordIdx: 0
+            });
+          }
+        });
+      }
+    }
+
     function hydrateState(parsed) {
       const merged = { ...DEFAULT_STATE, ...parsed };
       if (!merged.connectors) merged.connectors = JSON.parse(JSON.stringify(DEFAULT_STATE.connectors));
       if (!merged.examRanges) merged.examRanges = [];
       if (!merged.upgradeTracking) merged.upgradeTracking = JSON.parse(JSON.stringify(DEFAULT_STATE.upgradeTracking));
+      merged.apps = { ...DEFAULT_STATE.apps, ...(parsed && parsed.apps ? parsed.apps : {}) };
+      ensureAppsWorldsIntegrity(merged.apps);
       if (merged.apps && Array.isArray(merged.apps.worlds)) {
         const noor = merged.apps.worlds.find(w => w.id === 'noor');
         if (noor) {
@@ -1492,19 +1553,28 @@
       return { tasks, doneIds, baseEarned, earned, possible, doneCount, totalCount: tasks.length, pct, rating, streakActive, penaltyActive };
     }
 
+    function getMaxWorldStreak() {
+      if (!state.apps || !Array.isArray(state.apps.worlds)) return 0;
+      return state.apps.worlds.reduce((mx, w) => Math.max(mx, Number(w.streak) || 0), 0);
+    }
+
     function computeStreak(fromDateKey) {
       let streak = 0;
       let cur = fromDateKey;
+      if (getCompletedIds(cur).length === 0 && getStudyMinsForDate(cur).totalMins === 0) {
+        cur = addDays(cur, -1);
+      }
       for (let i = 0; i < 365; i++) {
         const done = getCompletedIds(cur);
-        if (done.length > 0) {
+        const study = getStudyMinsForDate(cur).totalMins;
+        if (done.length > 0 || study > 0) {
           streak++;
           cur = addDays(cur, -1);
         } else {
           break;
         }
       }
-      return streak;
+      return Math.max(streak, getMaxWorldStreak());
     }
 
     function toggleTaskCompletion(taskId, dateKey = state.selectedDate) {
@@ -1809,6 +1879,15 @@
 
     window.addEventListener('popstate', () => {
       if (state.activeTab === 'apps' && state.apps && state.apps.inAppView) {
+        if (state.apps.inWordStudyArea) {
+          state.apps.inWordStudyArea = false;
+          saveState();
+          render();
+          try {
+            window.history.pushState({ sqInApp: true, worldId: state.apps.activeWorldId, subTab: state.apps.appsSubTab || 'world' }, '');
+          } catch (e) {}
+          return;
+        }
         exitOpenedApp(true);
       }
     });
@@ -2923,6 +3002,7 @@
     }
 
     function renderApps() {
+      ensureAppsWorldsIntegrity(state.apps);
       enforceAppCommitments();
       const commitments = state.apps.commitments || {};
       const committedWorlds = state.apps.worlds.filter(w => commitments[w.id] && commitments[w.id].agreed);
@@ -3009,7 +3089,8 @@
       if (state.apps.inWordStudyArea) {
         return renderWordStudyArea(world);
       }
-      const prayersDone = isNoor ? world.prayers.filter(p => p.done).length : 0;
+      const noorPrayers = (isNoor && Array.isArray(world.prayers)) ? world.prayers : [];
+      const prayersDone = noorPrayers.filter(p => p.done).length;
       const noorInfo = isNoor ? syncNoorWorld(world) : null;
       const featuredWord = isNoor ? (noorInfo && noorInfo.nextWord) : (world.words && world.words.length > 0 ? world.words[world.activeWordIdx % world.words.length] : null);
 
@@ -3033,7 +3114,7 @@
           ${isNoor ? `
             <div class="text-xs font-semibold text-slate-200 mb-2">🔥 ${prayersDone} / 5 Daily Quests Completed</div>
             <div class="grid grid-cols-5 gap-1.5">
-              ${world.prayers.map((p, idx) => `
+              ${noorPrayers.map((p, idx) => `
                 <button onclick="togglePrayer(${idx})" class="py-1.5 px-1 rounded-full text-[11px] font-bold border transition ${
                   p.done
                     ? 'bg-gradient-to-r from-amber-500/25 to-orange-500/20 border-amber-400/60 text-amber-200 shadow-sm shadow-amber-500/15'
@@ -3251,11 +3332,11 @@
         <!-- Active Learning Targets Strip -->
         <div class="sq-card-teal p-3">
           <div class="flex items-center justify-between mb-1.5">
-            <span class="text-xs font-bold text-teal-300">🎯 Learning Targets (${state.apps.learningTargets.length})</span>
+            <span class="text-xs font-bold text-teal-300">🎯 Learning Targets (${(Array.isArray(state.apps.learningTargets) ? state.apps.learningTargets : []).length})</span>
             <button onclick="openAddTargetModal()" class="text-[11px] font-semibold text-indigo-300 hover:text-indigo-200">+ Add Target</button>
           </div>
           <div class="space-y-1">
-            ${state.apps.learningTargets.map((tg, i) => `
+            ${(Array.isArray(state.apps.learningTargets) ? state.apps.learningTargets : []).map((tg, i) => `
               <div class="flex items-center justify-between text-xs bg-slate-900/60 rounded-lg px-2.5 py-1.5 border border-white/5">
                 <span class="text-slate-200">• ${tg}</span>
                 <button onclick="state.apps.learningTargets.splice(${i}, 1); saveState(); render();" class="text-slate-500 hover:text-rose-400 text-[11px]" title="Remove">✕</button>
@@ -6672,8 +6753,12 @@ Your Ateeb Quest password is: ${pw}`);
         if (state.activeTab === 'apps' && state.apps) {
           state.apps.inAppView = false;
           state.apps.inWordStudyArea = false;
+          renderHeader();
+          if (bNav) bNav.style.display = 'grid';
           try {
-            main.innerHTML = renderAppsPreview([]);
+            const cMap = state.apps.commitments || {};
+            const cWorlds = Array.isArray(state.apps.worlds) ? state.apps.worlds.filter(w => cMap[w.id] && cMap[w.id].agreed) : [];
+            main.innerHTML = renderAppsPreview(cWorlds);
             return;
           } catch (e2) {}
         }
