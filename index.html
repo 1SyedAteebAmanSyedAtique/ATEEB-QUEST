@@ -6661,11 +6661,24 @@ Your Ateeb Quest password is: ${pw}`);
         if (vaultBtn) vaultBtn.style.display = VAULT_SECTION_HIDDEN ? 'none' : 'flex';
       }
       const main = document.getElementById('mainContent');
-      if (state.activeTab === 'home') main.innerHTML = renderHome();
-      else if (state.activeTab === 'apps') main.innerHTML = renderApps();
-      else if (state.activeTab === 'focus') main.innerHTML = renderFocus();
-      else if (state.activeTab === 'vault') main.innerHTML = VAULT_SECTION_HIDDEN ? renderHome() : renderVault();
-      else if (state.activeTab === 'blocks') main.innerHTML = renderBlocks();
+      try {
+        if (state.activeTab === 'home') main.innerHTML = renderHome();
+        else if (state.activeTab === 'apps') main.innerHTML = renderApps();
+        else if (state.activeTab === 'focus') main.innerHTML = renderFocus();
+        else if (state.activeTab === 'vault') main.innerHTML = VAULT_SECTION_HIDDEN ? renderHome() : renderVault();
+        else if (state.activeTab === 'blocks') main.innerHTML = renderBlocks();
+      } catch (err) {
+        console.error('Tab render error:', err);
+        if (state.activeTab === 'apps' && state.apps) {
+          state.apps.inAppView = false;
+          state.apps.inWordStudyArea = false;
+          try {
+            main.innerHTML = renderAppsPreview([]);
+            return;
+          } catch (e2) {}
+        }
+        main.innerHTML = `<div class="sq-card p-4 text-xs text-rose-300">Could not render this section (${(err && err.message) || 'error'}). <button onclick="switchTab('home')" class="underline font-bold ml-1">Go Home</button></div>`;
+      }
     }
 
     render();
