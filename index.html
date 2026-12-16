@@ -641,7 +641,7 @@
       }
     };
 
-    let state = loadState();
+    let state = JSON.parse(JSON.stringify(DEFAULT_STATE));
     function diffDays(d1Str, d2Str) {
       if (!d1Str || !d2Str) return 0;
       const a = new Date(d1Str + 'T00:00:00');
@@ -3055,8 +3055,10 @@
       if (subTab === 'other') {
         return `${appsHeaderBar}${renderOtherAppsView()}`;
       }
-      const xpPct = Math.min(100, Math.round((world.xp / world.xpMax) * 100));
-      const xpRem = Math.max(0, world.xpMax - world.xp);
+      const curXp = Number(world.xp) || 0;
+      const maxXp = Math.max(1, Number(world.xpMax) || 500);
+      const xpPct = Math.min(100, Math.round((curXp / maxXp) * 100));
+      const xpRem = Math.max(0, maxXp - curXp);
 
       const worldBadges = {
         noor: 'bg-gradient-to-r from-pink-500 to-amber-500 text-white',
@@ -3091,7 +3093,7 @@
       }
       const noorPrayers = (isNoor && Array.isArray(world.prayers)) ? world.prayers : [];
       const prayersDone = noorPrayers.filter(p => p.done).length;
-      const noorInfo = isNoor ? syncNoorWorld(world) : null;
+      const noorInfo = isNoor ? (syncNoorWorld(world) || { todayWords: [], unlockedWords: [], learnedCount: 0, isDayComplete: false, nextWord: null, startNum: 1, endNum: 10 }) : null;
       const featuredWord = isNoor ? (noorInfo && noorInfo.nextWord) : (world.words && world.words.length > 0 ? world.words[world.activeWordIdx % world.words.length] : null);
 
       const tierCardHtml = `
@@ -3105,7 +3107,7 @@
             </div>
           </div>
           <div class="flex items-center justify-between text-xs mb-1.5">
-            <span class="font-bold text-amber-200">LEVEL XP: ${world.xp.toLocaleString()} / ${world.xpMax.toLocaleString()} XP</span>
+            <span class="font-bold text-amber-200">LEVEL XP: ${curXp.toLocaleString()} / ${maxXp.toLocaleString()} XP</span>
             <span class="text-slate-400">(Next Level in ${xpRem} XP)</span>
           </div>
           <div class="w-full h-2.5 rounded-full bg-slate-900/90 overflow-hidden mb-3">
@@ -3306,7 +3308,7 @@
       const topHudHtml = `
         <!-- Top HUD Bar -->
         <div class="sq-card px-3 py-2 flex items-center justify-center text-[11px] font-bold border border-amber-400/30 bg-gradient-to-r from-amber-500/10 via-indigo-500/10 to-purple-500/10">
-          <span class="text-orange-300">🔥 ${world.streak}-Day Streak</span>
+          <span class="text-orange-300">🔥 ${Number(world.streak) || 0}-Day Streak</span>
         </div>
       `;
 
@@ -3376,7 +3378,7 @@
           <div class="sq-card p-3">
             <div class="text-sm font-bold text-white">💬 Guild Reflections & Activity Feed</div>
             <div class="text-[11px] text-slate-400 mb-3">Recent Community Insights</div>
-            ${world.reflections && world.reflections.length > 0 ? `
+            ${Array.isArray(world.reflections) && world.reflections.length > 0 && world.reflections[0] ? `
             <div class="flex items-start justify-between gap-2 mb-3 text-xs">
               <div>
                 <div class="font-semibold text-slate-200">🛡️ Guild Shield · ${world.reflections[0].author} shared:</div>
@@ -6753,6 +6755,8 @@ Your Ateeb Quest password is: ${pw}`);
         if (state.activeTab === 'apps' && state.apps) {
           state.apps.inAppView = false;
           state.apps.inWordStudyArea = false;
+          if (shellEl) shellEl.classList.remove('noor-shell-light');
+          document.body.classList.remove('noor-body-light');
           renderHeader();
           if (bNav) bNav.style.display = 'grid';
           try {
@@ -6766,6 +6770,7 @@ Your Ateeb Quest password is: ${pw}`);
       }
     }
 
+    state = loadState();
     render();
     if (!isGoogleAccountConnected()) {
       idbLoadKV(STORAGE_KEY, (raw) => {
