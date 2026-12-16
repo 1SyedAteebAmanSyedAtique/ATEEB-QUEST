@@ -1553,21 +1553,72 @@
       return { tasks, doneIds, baseEarned, earned, possible, doneCount, totalCount: tasks.length, pct, rating, streakActive, penaltyActive };
     }
 
+    function isDayActiveForStreak(dateKey) {
+      if (getCompletedIds(dateKey).length > 0 || getStudyMinsForDate(dateKey).totalMins > 0) return true;
+      if (state.activityDates && state.activityDates[dateKey]) return true;
+      if (state.apps && Array.isArray(state.apps.worlds)) {
+        for (const w of state.apps.worlds) {
+          if (w.lastStreakDate === dateKey || w.lastActiveDate === dateKey) return true;
+          const c = state.apps.commitments && state.apps.commitments[w.id];
+          if (c && c.lastCompletedDate === dateKey) return true;
+        }
+      }
+      return false;
+    }
+
+    function recordActivityDate(dateKey = getLocalDateKey()) {
+      if (!state.activityDates || typeof state.activityDates !== 'object') state.activityDates = {};
+      state.activityDates[dateKey] = true;
+    }
+
+    function syncWorldStreaks() {
+      if (!state.apps || !Array.isArray(state.apps.worlds)) return;
+      const today = getLocalDateKey();
+      const yesterday = addDays(today, -1);
+      state.apps.worlds.forEach(w => {
+        const c = state.apps.commitments && state.apps.commitments[w.id];
+        const lastComp = w.lastStreakDate || (c && c.lastCompletedDate) || w.lastActiveDate || '';
+        if ((Number(w.streak) || 0) === 0 && (lastComp === today || lastComp === yesterday)) {
+          w.streak = 1;
+          w.lastStreakDate = lastComp;
+        } else if ((Number(w.streak) || 0) > 0 && lastComp && lastComp < yesterday) {
+          w.streak = 0;
+        }
+      });
+    }
+
+    function recordWorldActivityStreak(world, dateKey = getLocalDateKey()) {
+      if (!world) return;
+      if (!state.activityDates || typeof state.activityDates !== 'object') state.activityDates = {};
+      state.activityDates[dateKey] = true;
+      const yesterday = addDays(dateKey, -1);
+      const c = state.apps && state.apps.commitments && state.apps.commitments[world.id];
+      const prevDate = world.lastStreakDate || (c && c.lastCompletedDate) || '';
+      if (world.lastStreakDate === dateKey) {
+        world.streak = Math.max(1, Number(world.streak) || 1);
+      } else if (prevDate === yesterday) {
+        world.streak = (Number(world.streak) || 0) + 1;
+      } else {
+        world.streak = 1;
+      }
+      world.lastStreakDate = dateKey;
+    }
+
     function getMaxWorldStreak() {
+      syncWorldStreaks();
       if (!state.apps || !Array.isArray(state.apps.worlds)) return 0;
       return state.apps.worlds.reduce((mx, w) => Math.max(mx, Number(w.streak) || 0), 0);
     }
 
     function computeStreak(fromDateKey) {
+      syncWorldStreaks();
       let streak = 0;
-      let cur = fromDateKey;
-      if (getCompletedIds(cur).length === 0 && getStudyMinsForDate(cur).totalMins === 0) {
+      let cur = fromDateKey || getLocalDateKey();
+      if (!isDayActiveForStreak(cur)) {
         cur = addDays(cur, -1);
       }
       for (let i = 0; i < 365; i++) {
-        const done = getCompletedIds(cur);
-        const study = getStudyMinsForDate(cur).totalMins;
-        if (done.length > 0 || study > 0) {
+        if (isDayActiveForStreak(cur)) {
           streak++;
           cur = addDays(cur, -1);
         } else {
@@ -1846,14 +1897,15 @@
     }
 
     function enterOpenedApp(worldId, subTab = 'world') {
+      if (!state.apps || typeof state.apps !== 'object') state.apps = {};
       state.activeTab = 'apps';
       if (worldId) state.apps.activeWorldId = worldId;
-      state.apps.appsSubTab = subTab;
+      state.apps.appsSubTab = subTab || 'world';
       state.apps.inAppView = true;
       state.apps.inWordStudyArea = false;
       try {
         if (!(window.history.state && window.history.state.sqInApp)) {
-          window.history.pushState({ sqInApp: true, worldId: worldId || state.apps.activeWorldId, subTab }, '');
+          window.history.pushState({ sqInApp: true, worldId: worldId || state.apps.activeWorldId, subTab: state.apps.appsSubTab }, '');
         }
       } catch (e) {}
       saveState();
@@ -2247,7 +2299,8 @@
       state.showVoiceAssistant = false;
       const vBar = document.getElementById('voiceAssistantBar');
       if (vBar) vBar.classList.add('hidden');
-      const headerStreak = activeAppStreak !== null ? activeAppStreak : computeStreak(state.selectedDate);
+      syncWorldStreaks();
+      const headerStreak = activeAppStreak !== null ? activeAppStreak : computeStreak(getLocalDateKey());
       const badge = document.getElementById('headerTaskBadge');
       if (badge) {
         badge.textContent = `🔥 ${headerStreak}`;
@@ -3016,7 +3069,7 @@
         return `
           <!-- Top HUD Bar (Baseline) -->
           <div class="sq-card px-3 py-2 flex items-center justify-center text-[11px] font-bold border border-white/10 bg-slate-900/80">
-            <span class="text-orange-300">🔥 0-Day Streak</span>
+            <span class="text-orange-300">🔥 ${computeStreak(getLocalDateKey())}-Day Streak</span>
           </div>
 
           ${state.apps.resetBanner ? `
@@ -3039,9 +3092,16 @@
 
       const subTab = state.apps.appsSubTab || 'world';
       const world = committedWorlds.find(w => w.id === state.apps.activeWorldId) || committedWorlds[0];
+      if (!world) {
+        return renderAppsPreview(committedWorlds);
+      }
       if (state.apps.activeWorldId !== world.id) {
         state.apps.activeWorldId = world.id;
       }
+      world.day = Math.max(1, Number(world.day) || 1);
+      world.streak = Math.max(0, Number(world.streak) || 0);
+      world.activeWordIdx = Math.max(0, Number(world.activeWordIdx) || 0);
+      if (!Array.isArray(world.words)) world.words = [];
 
       const appsHeaderBar = `
         <div class="space-y-2">
@@ -4310,6 +4370,11 @@ private fun isInstagramReelsNode(root: AccessibilityNodeInfo, pkg: String) =
     }
 
     function renderWordStudyArea(world) {
+      if (!world) return `<div class="sq-card p-4 text-xs text-slate-400">App not found. <button onclick="exitOpenedApp()" class="text-indigo-300 underline">Back</button></div>`;
+      world.day = Math.max(1, Number(world.day) || 1);
+      world.streak = Math.max(0, Number(world.streak) || 0);
+      world.activeWordIdx = Math.max(0, Number(world.activeWordIdx) || 0);
+      if (!Array.isArray(world.words)) world.words = [];
       const isNoor = world.id === 'noor';
       const isLaws = world.id === 'laws';
       const isSub = world.id === 'subconscious';
@@ -4576,6 +4641,7 @@ private fun isInstagramReelsNode(root: AccessibilityNodeInfo, pkg: String) =
         w.mastery = Math.min(100, (w.mastery || 0) + 20);
         world.xp += 50;
         world.lastActiveDate = getLocalDateKey();
+        recordWorldActivityStreak(world, getLocalDateKey());
         if (!world.todayLearnedNums.includes(w.num)) {
           world.todayLearnedNums.push(w.num);
         }
@@ -4606,6 +4672,7 @@ private fun isInstagramReelsNode(root: AccessibilityNodeInfo, pkg: String) =
       const w = world.words[world.activeWordIdx % world.words.length];
       w.mastery = Math.min(100, w.mastery + 10);
       world.xp += 50;
+      recordWorldActivityStreak(world, getLocalDateKey());
       world.activeWordIdx = (world.activeWordIdx + 1) % world.words.length;
       if (state.apps.commitments && state.apps.commitments[world.id]) {
         state.apps.commitments[world.id].lastCompletedDate = getLocalDateKey();
@@ -6752,21 +6819,10 @@ Your Ateeb Quest password is: ${pw}`);
         else if (state.activeTab === 'blocks') main.innerHTML = renderBlocks();
       } catch (err) {
         console.error('Tab render error:', err);
-        if (state.activeTab === 'apps' && state.apps) {
-          state.apps.inAppView = false;
-          state.apps.inWordStudyArea = false;
-          if (shellEl) shellEl.classList.remove('noor-shell-light');
-          document.body.classList.remove('noor-body-light');
-          renderHeader();
-          if (bNav) bNav.style.display = 'grid';
-          try {
-            const cMap = state.apps.commitments || {};
-            const cWorlds = Array.isArray(state.apps.worlds) ? state.apps.worlds.filter(w => cMap[w.id] && cMap[w.id].agreed) : [];
-            main.innerHTML = renderAppsPreview(cWorlds);
-            return;
-          } catch (e2) {}
-        }
-        main.innerHTML = `<div class="sq-card p-4 text-xs text-rose-300">Could not render this section (${(err && err.message) || 'error'}). <button onclick="switchTab('home')" class="underline font-bold ml-1">Go Home</button></div>`;
+        if (shellEl) shellEl.classList.remove('noor-shell-light');
+        document.body.classList.remove('noor-body-light');
+        if (bNav) bNav.style.display = 'grid';
+        main.innerHTML = `<div class="sq-card p-4 text-xs text-rose-300 space-y-2"><div>Could not render this section: ${(err && err.message) || 'error'}</div><div class="flex gap-2"><button onclick="exitOpenedApp()" class="px-3 py-1.5 rounded-lg bg-slate-800 text-white font-bold">Back to Apps</button><button onclick="switchTab('home')" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white font-bold">Go Home</button></div></div>`;
       }
     }
 
