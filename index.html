@@ -357,7 +357,7 @@
       </div>
 
       <!-- Quest Text Assistance Bar -->
-      <div id="voiceAssistantBar" class="sq-card px-3 py-2 flex items-center gap-2.5 bg-[#111726]">
+      <div id="voiceAssistantBar" class="hidden sq-card px-3 py-2 flex items-center gap-2.5 bg-[#111726]">
         <div class="w-7 h-7 rounded-full bg-gradient-to-br from-emerald-400 to-indigo-500 flex items-center justify-center text-xs font-bold text-white shrink-0">
           Q
         </div>
@@ -402,13 +402,13 @@
         <span class="text-base leading-none mb-1">💳</span>
         <span class="text-[11px] font-semibold">Vault</span>
       </button>
-      <button onclick="switchTab('focus')" id="nav-focus" class="flex flex-col items-center justify-center py-1 rounded-xl transition">
-        <span class="text-base leading-none mb-1">⏱️</span>
-        <span class="text-[11px] font-semibold">Focus</span>
-      </button>
       <button onclick="switchTab('apps')" id="nav-apps" class="flex flex-col items-center justify-center py-1 rounded-xl transition">
         <span class="text-base leading-none mb-1">⊞</span>
         <span class="text-[11px] font-semibold">Apps</span>
+      </button>
+      <button onclick="switchTab('focus')" id="nav-focus" class="flex flex-col items-center justify-center py-1 rounded-xl transition">
+        <span class="text-base leading-none mb-1">⏱️</span>
+        <span class="text-[11px] font-semibold">Focus</span>
       </button>
       <button onclick="switchTab('blocks')" id="nav-blocks" class="flex flex-col items-center justify-center py-1 rounded-xl transition">
         <span class="text-base leading-none mb-1">🧊</span>
@@ -482,7 +482,7 @@
 
     const DEFAULT_STATE = {
       activeTab: 'home',
-      showVoiceAssistant: true,
+      showVoiceAssistant: false,
       selectedDate: getLocalDateKey(),
       vaultSubTab: 'Daily Budget',
       blocksSubTab: 'Daily Limits',
@@ -633,6 +633,7 @@
         unlockedUntil: null,
         unlockPhraseInput: '',
         androidBlockingEnabled: true,
+        shortsBlockMode: 'limit',
         whitelistedChannels: ['@khanacademy', '@studyquest', '@arabic101'],
         studySessionRunning: false,
         studySessionSeconds: 0,
@@ -711,7 +712,7 @@
       state.upgradeTracking[appId].lastVisitedDate = getLocalDateKey();
     }
 
-    function openUpgradeYourselfModal() {
+    function openUpgradeYourselfModal(showAll = false) {
       const upgradeCatalog = [
         { id: 'noor', icon: '🌙', name: 'Noor App', titleColor: 'text-amber-200', border: 'border-teal-400/25', desc: "You will guarantee start to understand Qur'an in 60 days", cond: '60-day challenge · Miss 2 days = Reset' },
         { id: 'laws', icon: '👑', name: '48 Laws of Power', titleColor: 'text-purple-200', border: 'border-purple-400/25', desc: '48 days to understand the laws by Robert Greene', cond: '48-day challenge · Miss 2 days = Reset' },
@@ -741,7 +742,11 @@
         { id: 'war_of_art', icon: '⚔️', name: 'The War of Art', titleColor: 'text-rose-200', border: 'border-rose-400/25', desc: '18 days across all 3 Books by Steven Pressfield', cond: '18-day challenge · Miss 2 days = Reset' },
         { id: 'ultralearning', icon: '⚡', name: 'Ultralearning', titleColor: 'text-cyan-200', border: 'border-cyan-400/25', desc: '18 days across all 9 Principles by Scott Young', cond: '18-day challenge · Miss 2 days = Reset' }
       ];
-      const cardsHtml = upgradeCatalog.map(app => {
+      const uniqueCatalog = upgradeCatalog.filter((app, idx, arr) => arr.findIndex(x => x.id === app.id) === idx);
+      const visibleCatalog = showAll
+        ? uniqueCatalog
+        : uniqueCatalog.filter(app => !!(state.apps.commitments && state.apps.commitments[app.id]?.agreed));
+      const cardsHtml = visibleCatalog.length ? visibleCatalog.map(app => {
         const missed = getUnexcusedMissedDays(app.id);
         const committed = !!(state.apps.commitments && state.apps.commitments[app.id]?.agreed);
         return `
@@ -769,21 +774,32 @@
             ` : ''}
           </div>
         `;
-      }).join('');
+      }).join('') : `
+        <div class="p-4 rounded-xl bg-slate-900/70 border border-white/10 text-center space-y-2">
+          <div class="text-xs font-semibold text-slate-200">No enrolled books yet</div>
+          <div class="text-[11px] text-slate-400">Enroll in a book to see it here.</div>
+        </div>
+      `;
 
       openModal(`
         <div class="flex items-center justify-between mb-2">
           <div>
-            <div class="text-sm font-extrabold text-white">🚀 Upgrade Yourself</div>
-            <div class="text-[11px] text-slate-400">Tap any book below to accept its condition and start</div>
+            <div class="text-sm font-extrabold text-white">${showAll ? '📚 All Books Catalog' : '📖 My Enrolled Books'}</div>
+            <div class="text-[11px] text-slate-400">${showAll ? 'Tap any book below to accept its condition and enroll' : 'Showing only the books you have enrolled in'}</div>
           </div>
           <div class="flex items-center gap-1.5">
             <button onclick="openExamDatesModal()" class="text-[10px] px-2 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-amber-300 border border-amber-400/20 font-semibold">📅 Exam Dates</button>
             <button onclick="closeModal()" class="text-slate-400 hover:text-white text-sm px-1">✕</button>
           </div>
         </div>
-        <div class="space-y-2 max-h-[65vh] overflow-y-auto pr-1">
+        <div class="space-y-2 max-h-[60vh] overflow-y-auto pr-1">
           ${cardsHtml}
+        </div>
+        <div class="mt-2.5 pt-2 border-t border-white/10">
+          ${showAll
+            ? `<button onclick="openUpgradeYourselfModal(false)" class="w-full py-2 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-white/10">← Back to Enrolled Books</button>`
+            : `<button onclick="openUpgradeYourselfModal(true)" class="w-full py-2 rounded-xl text-xs font-bold bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-200 border border-indigo-400/30">+ Browse All Books to Enroll</button>`
+          }
         </div>
         ${(state.examRanges && state.examRanges.length) ? `
           <div class="mt-2 pt-2 border-t border-white/10 text-[10px] text-amber-300">
@@ -1797,8 +1813,53 @@
       }
     });
 
-    function selectDate(dateKey) {
+    function openFlashcardForSelectedDay(dateKey) {
       state.selectedDate = dateKey;
+      state.calendarMonthOffset = 0;
+      const commitments = (state.apps && state.apps.commitments) || {};
+      const committedWorlds = (state.apps && Array.isArray(state.apps.worlds))
+        ? state.apps.worlds.filter(w => commitments[w.id] && commitments[w.id].agreed)
+        : [];
+      if (committedWorlds.length > 0) {
+        const targetWorld = committedWorlds.find(w => w.id === state.apps.activeWorldId) || committedWorlds[0];
+        state.activeTab = 'apps';
+        state.apps.appsSubTab = 'world';
+        state.apps.activeWorldId = targetWorld.id;
+        state.apps.inAppView = true;
+        state.apps.inWordStudyArea = true;
+        try {
+          if (!(window.history.state && window.history.state.sqInApp)) {
+            window.history.pushState({ sqInApp: true, worldId: targetWorld.id, subTab: 'world' }, '');
+          }
+        } catch (e) {}
+        saveState();
+        render();
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+      } else {
+        saveState();
+        render();
+        showToast('Enroll in an app first to open its flashcards!');
+        openUpgradeYourselfModal(true);
+      }
+    }
+
+    function selectDate(dateKey) {
+      openFlashcardForSelectedDay(dateKey);
+    }
+
+    function selectCalendarDay(dateKey) {
+      openFlashcardForSelectedDay(dateKey);
+    }
+
+    function shiftCalendarMonth(delta) {
+      state.calendarMonthOffset = (Number(state.calendarMonthOffset) || 0) + delta;
+      saveState();
+      render();
+    }
+
+    function jumpCalendarToday() {
+      state.selectedDate = getLocalDateKey();
+      state.calendarMonthOffset = 0;
       saveState();
       render();
     }
@@ -1835,7 +1896,7 @@
       ['taskScore', 'Task Score & Progress'],
       ['fcQueue', 'Forgetting Curve Queue'],
       ['studyTime', 'Total Study Time'],
-      ['scoringLog', 'Scoring & Tracking Log'],
+      ['scoringLog', 'Calendar & Daily Tasks'],
       ['addMoney', 'Add Money to Vault'],
       ['addFc', 'Add to Forgetting Curve'],
       ['addTask', 'Add Daily Task'],
@@ -2104,9 +2165,9 @@
         }
         titleEl.textContent = hdrTitle;
       }
-      state.showVoiceAssistant = true;
+      state.showVoiceAssistant = false;
       const vBar = document.getElementById('voiceAssistantBar');
-      if (vBar) vBar.classList.remove('hidden');
+      if (vBar) vBar.classList.add('hidden');
       const headerStreak = activeAppStreak !== null ? activeAppStreak : computeStreak(state.selectedDate);
       const badge = document.getElementById('headerTaskBadge');
       if (badge) {
@@ -2197,6 +2258,13 @@
       return `
         <div class="text-[10px] font-bold tracking-widest text-slate-400 uppercase px-1">UPPER SIDE — READ-ONLY DAILY SNAPSHOTS</div>
 
+        <!-- 10. Daily Action Streak -->
+        <div class="sq-card p-3 ${slotClass('actionStreak')}">
+          <div class="text-xs font-semibold text-slate-200 mb-1">Daily Action Streak</div>
+          <div class="text-base font-extrabold text-amber-300">🔥 ${streak}-Day Streak</div>
+          <div class="text-[11px] text-slate-400 mt-0.5">Daily Quests: ${score.doneCount} / ${score.totalCount} Complete (+${score.earned} XP)</div>
+        </div>
+
         <!-- 1. Money Used Today -->
         <div class="sq-card-violet p-3 cursor-pointer ${slotClass('moneyToday')}" onclick="switchTab('vault')">
           <div class="flex items-center justify-between mb-1">
@@ -2256,27 +2324,64 @@
           <div class="text-[11px] text-slate-400 mt-0.5">Logged across Study & Vocab blocks</div>
         </div>
 
-        <!-- 5. Scoring & Tracking Log + Interactive Task Checklist -->
+        <!-- 5. Interactive Monthly Calendar + Selected Day Tasks -->
         <div class="sq-card p-3 ${slotClass('scoringLog')}">
-          <div class="flex items-center justify-between mb-2">
-            <span class="text-xs font-semibold text-slate-200">Scoring & Tracking Log</span>
-            <button onclick="openTaskManagerModal()" class="text-[11px] font-semibold text-indigo-400 hover:text-indigo-300">Mark Tasks (${score.doneCount}/${score.totalCount}) →</button>
-          </div>
-          <div>${logRows}</div>
-          <div class="mt-2.5 pt-2.5 border-t border-white/10 space-y-1.5">
-            ${score.tasks.length === 0 ? `<div class="text-xs text-slate-500 text-center py-2">No tasks scheduled for this day yet. Add a task below!</div>` : score.tasks.map(t => {
-              const done = score.doneIds.includes(t.id);
-              return `
-                <button onclick="toggleTaskCompletion('${t.id}')" class="w-full flex items-center justify-between text-xs py-1.5 px-2.5 rounded-xl bg-slate-900/60 hover:bg-slate-800/80 border border-white/5 transition">
-                  <span class="flex items-center gap-2 text-left">
-                    <span class="w-4 h-4 rounded-md flex items-center justify-center text-[10px] font-bold ${done ? 'bg-emerald-500 text-white' : 'border border-slate-500 text-transparent'}">✓</span>
-                    <span class="${done ? 'line-through text-slate-400' : 'text-slate-200 font-medium'}">${t.title}</span>
-                  </span>
-                  <span class="text-[10px] font-semibold px-2 py-0.5 rounded-full ${done ? 'bg-emerald-500/15 text-emerald-300' : 'bg-indigo-500/15 text-indigo-300'}">+${t.points} pts</span>
+          ${(() => {
+            const todayKey = getLocalDateKey();
+            const selParts = (state.selectedDate || todayKey).split('-').map(Number);
+            const baseDate = new Date(selParts[0], (selParts[1] || 1) - 1, 1);
+            const viewOffset = Number(state.calendarMonthOffset || 0);
+            const viewDate = new Date(baseDate.getFullYear(), baseDate.getMonth() + viewOffset, 1);
+            const vYear = viewDate.getFullYear();
+            const vMonth = viewDate.getMonth();
+            const monthLabel = viewDate.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+            const firstDow = new Date(vYear, vMonth, 1).getDay();
+            const daysInMonth = new Date(vYear, vMonth + 1, 0).getDate();
+            const pad2 = n => String(n).padStart(2, '0');
+            const cells = [];
+            for (let i = 0; i < firstDow; i++) cells.push('<div></div>');
+            for (let day = 1; day <= daysInMonth; day++) {
+              const dk = `${vYear}-${pad2(vMonth + 1)}-${pad2(day)}`;
+              const ds = computeDailyScore(dk);
+              const dStudy = getStudyMinsForDate(dk).totalMins;
+              const isSel = dk === state.selectedDate;
+              const isTod = dk === todayKey;
+              const hasFull = ds.pct >= 50 || dStudy >= 10;
+              const hasAny = ds.doneCount > 0 || dStudy > 0;
+              const dotCls = hasFull ? 'bg-emerald-400' : hasAny ? 'bg-amber-400' : 'bg-transparent';
+              cells.push(`
+                <button onclick="selectCalendarDay('${dk}')" class="h-9 rounded-xl flex flex-col items-center justify-center text-xs transition relative ${
+                  isSel
+                    ? 'bg-indigo-500 text-white font-extrabold ring-2 ring-indigo-300/60 shadow-md shadow-indigo-500/30'
+                    : isTod
+                      ? 'bg-slate-800/90 text-indigo-300 font-bold border border-indigo-400/50'
+                      : 'bg-slate-900/50 hover:bg-slate-800/80 text-slate-200 border border-white/5'
+                }">
+                  <span class="leading-none">${day}</span>
+                  <span class="w-1.5 h-1.5 rounded-full mt-0.5 ${isSel ? 'bg-white' : dotCls}"></span>
                 </button>
-              `;
-            }).join('')}
-          </div>
+              `);
+            }
+            const selStudy = getStudyMinsForDate(state.selectedDate).totalMins;
+            return `
+              <div class="flex items-center justify-between gap-2 mb-2.5">
+                <div class="flex items-center gap-1.5">
+                  <span class="text-xs font-semibold text-slate-200">📅 ${monthLabel}</span>
+                </div>
+                <div class="flex items-center gap-1">
+                  <button onclick="shiftCalendarMonth(-1)" class="w-6 h-6 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold border border-white/10">◀</button>
+                  <button onclick="jumpCalendarToday()" class="px-2 h-6 rounded-lg bg-slate-800 hover:bg-slate-700 text-indigo-300 text-[10px] font-bold border border-white/10">Today</button>
+                  <button onclick="shiftCalendarMonth(1)" class="w-6 h-6 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold border border-white/10">▶</button>
+                </div>
+              </div>
+              <div class="grid grid-cols-7 gap-1 text-center text-[10px] font-bold text-slate-400 mb-1">
+                <div>SUN</div><div>MON</div><div>TUE</div><div>WED</div><div>THU</div><div>FRI</div><div>SAT</div>
+              </div>
+              <div class="grid grid-cols-7 gap-1">
+                ${cells.join('')}
+              </div>
+            `;
+          })()}
         </div>
 
         <div class="text-[10px] font-bold tracking-widest text-slate-400 uppercase px-1 pt-1">LOWER SIDE — CUSTOMIZABLE & INTERACTIVE ACTION SLOTS</div>
@@ -2338,13 +2443,6 @@
           </div>
         </div>
 
-        <!-- 10. Daily Action Streak -->
-        <div class="sq-card p-3 ${slotClass('actionStreak')}">
-          <div class="text-xs font-semibold text-slate-200 mb-1">Daily Action Streak</div>
-          <div class="text-base font-extrabold text-amber-300">🔥 ${streak}-Day Streak</div>
-          <div class="text-[11px] text-slate-400 mt-0.5">Daily Quests: ${score.doneCount} / ${score.totalCount} Complete (+${score.earned} XP)</div>
-        </div>
-
         <!-- 12. Daily Accountability Journal -->
         <div class="sq-card-violet p-3">
           <div class="text-sm font-bold text-white mb-3">📝 Daily Accountability Journal</div>
@@ -2378,29 +2476,6 @@
           </div>
         </div>
 
-        <!-- 13. CONNECTORS SLOT -->
-        <div class="sq-card p-3">
-          <div class="flex items-center justify-between mb-2">
-            <div>
-              <div class="text-xs font-bold text-white">🔌 Connectors (Screen Time Check)</div>
-              <div class="text-[10px] text-slate-400">Connect apps to verify daily screen time (&lt; 1 hr)</div>
-            </div>
-          </div>
-          <div class="grid grid-cols-2 gap-2">
-            ${['digitalWellbeing', 'regain'].map(k => {
-              const c = (state.connectors && state.connectors[k]) || { name: k, connected: false, screenTimeMins: null };
-              const under = c.connected && c.screenTimeMins !== null && c.screenTimeMins < 60;
-              return `
-                <button onclick="openConnectorModal('${k}')" class="p-2 rounded-xl text-left border transition ${c.connected ? (under ? 'bg-emerald-950/50 border-emerald-400/40' : 'bg-amber-950/40 border-amber-400/40') : 'bg-slate-900/70 border-white/10 hover:border-white/25'}">
-                  <div class="text-[11px] font-bold text-white truncate">${c.name}</div>
-                  <div class="text-[10px] mt-0.5 ${c.connected ? (under ? 'text-emerald-300' : 'text-amber-300') : 'text-slate-400'}">
-                    ${c.connected ? (c.screenTimeMins !== null ? `${c.screenTimeMins}m` : 'Connected') : 'Connect'}
-                  </div>
-                </button>
-              `;
-            }).join('')}
-          </div>
-        </div>
       `;
     }
 
@@ -2599,37 +2674,8 @@
       } catch (e) {}
     }
 
-    function renderAppsPreview(committedWorlds) {
-      const commitments = state.apps.commitments || {};
-      const overallStreak = computeStreak(state.selectedDate);
-      const committedCards = committedWorlds.map(w => {
-        const isNoor = w.id === 'noor';
-        const isLaws = w.id === 'laws';
-        const icon = isNoor ? '🌙' : (isLaws ? '👑' : '📘');
-        const label = isNoor ? 'Noor App' : (isLaws ? '48 Laws of Power' : (w.id === 'subconscious' ? 'Power of Your Subconscious Mind' : (w.id === 'seduction' ? '24 Laws of Seduction' : (w.id === 'atomic' ? 'Atomic Habits' : (w.id === 'quranic_stories' ? "Qur'anic stories" : (w.id === 'win_friends' ? 'How to Win Friends and Influence People' : (w.id === 'seven_habits' ? 'The 7 Habits of Highly Effective People' : (w.id === 'cant_hurt_me' ? "Can't Hurt Me" : (w.id === 'mindset' ? 'Mindset: The New Psychology of Success' : (EXTRA_BOOK_NAMES_MAP[w.id] || w.name))))))))));
-        const targetDays = isNoor ? 60 : (isLaws ? 48 : (w.id === 'quranic_stories' ? 19 : (w.id === 'seven_habits' ? 28 : (w.id === 'cant_hurt_me' ? 22 : (EXTRA_BOOK_DAYS_MAP[w.id] ? EXTRA_BOOK_DAYS_MAP[w.id] : (w.id === 'mindset' ? 24 : (w.id === 'win_friends' ? 30 : ((w.id === 'subconscious' || w.id === 'atomic') ? 40 : 48))))))));
-        const desc = isNoor ? "60-Day Qur'an Vocabulary & Prayer Mastery" : (isLaws ? '48 days to understand the laws by Robert Greene' : (w.subtitle || w.track || 'Daily mastery challenge'));
-        return `
-          <div class="sq-card p-3.5 border border-indigo-400/25 flex items-center justify-between gap-3">
-            <div class="min-w-0">
-              <div class="flex items-center gap-2">
-                <span class="text-base">${icon}</span>
-                <span class="text-sm font-bold text-white truncate">${label}</span>
-              </div>
-              <div class="text-[11px] text-slate-400 mt-0.5 truncate">${desc}</div>
-              <div class="flex items-center gap-2 mt-1.5 text-[11px] font-semibold">
-                <span class="text-indigo-300">Day ${w.day}/${targetDays}</span>
-                <span class="text-orange-300">🔥 ${w.streak || 0}</span>
-              </div>
-            </div>
-            <button onclick="enterOpenedApp('${w.id}', 'world')" class="shrink-0 btn-battle px-3.5 py-2 rounded-xl text-xs font-bold">
-              Open →
-            </button>
-          </div>
-        `;
-      }).join('');
-
-      const unstartedCatalog = [
+    function getAppsCatalogList() {
+      const raw = [
         { id: 'noor', icon: '🌙', name: 'Noor App', desc: "You will guarantee start to understand Qur'an in 60 days" },
         { id: 'laws', icon: '👑', name: '48 Laws of Power', desc: '48 days to understand the laws by Robert Greene' },
         { id: 'subconscious', icon: '🧠', name: 'Power of Your Subconscious Mind', desc: '40 days across 20 chapters by Dr. Joseph Murphy' },
@@ -2645,21 +2691,64 @@
         { id: 'essentialism', icon: '✂️', name: 'Essentialism: The Disciplined Pursuit of Less', desc: '20 days across Essence, Explore, Eliminate & Execute' },
         { id: 'mastery', icon: '🦅', name: 'Mastery', desc: '24 days across all 6 Chapters by Robert Greene' },
         { id: 'subtle_art', icon: '🎭', name: 'The Subtle Art of Not Giving a F*ck', desc: '18 days across all 9 Chapters by Mark Manson' },
-        { id: 'mans_search', icon: '🕯️', name: 'Man\'s Search for Meaning', desc: '16 days across Camp Experiences & Logotherapy' },
+        { id: 'mans_search', icon: '🕯️', name: "Man's Search for Meaning", desc: '16 days across Camp Experiences & Logotherapy' },
         { id: 'thinking_fast_slow', icon: '⚖️', name: 'Thinking, Fast and Slow', desc: '20 days across all 5 Parts by Daniel Kahneman' },
         { id: 'psych_money', icon: '💰', name: 'The Psychology of Money', desc: '20 days across all 20 Chapters by Morgan Housel' },
         { id: 'think_grow_rich', icon: '🏆', name: 'Think and Grow Rich', desc: '26 days across all 13 Principles by Napoleon Hill' },
-        { id: 'win_friends', icon: '🤝', name: 'How to Win Friends and Influence People', desc: '20 days across all 4 Parts by Dale Carnegie' },
         { id: 'influence', icon: '🧲', name: 'Influence: The Psychology of Persuasion', desc: '16 days across all 7 Principles by Robert Cialdini' },
         { id: 'never_split', icon: '🎙️', name: 'Never Split the Difference', desc: '20 days across all 10 Chapters by Chris Voss' },
         { id: 'naval_almanack', icon: '🧭', name: 'The Almanack of Naval Ravikant', desc: '18 days across Wealth, Judgment & Happiness' },
-        { id: 'poor_charlie', icon: '🦉', name: 'Poor Charlie\'s Almanack', desc: '18 days across Inversion, Mental Models & Human Misjudgment' },
+        { id: 'poor_charlie', icon: '🦉', name: "Poor Charlie's Almanack", desc: '18 days across Inversion, Mental Models & Human Misjudgment' },
         { id: 'why_we_sleep', icon: '😴', name: 'Why We Sleep', desc: '20 days across all 4 Parts by Matthew Walker' },
         { id: 'war_of_art', icon: '⚔️', name: 'The War of Art', desc: '18 days across all 3 Books by Steven Pressfield' },
         { id: 'ultralearning', icon: '⚡', name: 'Ultralearning', desc: '18 days across all 9 Principles by Scott Young' }
-      ].filter(item => !(commitments[item.id] && commitments[item.id].agreed));
+      ];
+      return raw.filter((item, idx, arr) => arr.findIndex(x => x.id === item.id) === idx);
+    }
 
-      const unstartedCards = unstartedCatalog.map(item => `
+    function renderAppsListPartitionHtml(committedWorlds, queryText) {
+      const commitments = state.apps.commitments || {};
+      const q = (queryText || '').trim().toLowerCase();
+
+      const committedItems = committedWorlds.map(w => {
+        const isNoor = w.id === 'noor';
+        const isLaws = w.id === 'laws';
+        const icon = isNoor ? '🌙' : (isLaws ? '👑' : '📘');
+        const label = isNoor ? 'Noor App' : (isLaws ? '48 Laws of Power' : (w.id === 'subconscious' ? 'Power of Your Subconscious Mind' : (w.id === 'seduction' ? '24 Laws of Seduction' : (w.id === 'atomic' ? 'Atomic Habits' : (w.id === 'quranic_stories' ? "Qur'anic stories" : (w.id === 'win_friends' ? 'How to Win Friends and Influence People' : (w.id === 'seven_habits' ? 'The 7 Habits of Highly Effective People' : (w.id === 'cant_hurt_me' ? "Can't Hurt Me" : (w.id === 'mindset' ? 'Mindset: The New Psychology of Success' : (EXTRA_BOOK_NAMES_MAP[w.id] || w.name))))))))));
+        const targetDays = isNoor ? 60 : (isLaws ? 48 : (w.id === 'quranic_stories' ? 19 : (w.id === 'seven_habits' ? 28 : (w.id === 'cant_hurt_me' ? 22 : (EXTRA_BOOK_DAYS_MAP[w.id] ? EXTRA_BOOK_DAYS_MAP[w.id] : (w.id === 'mindset' ? 24 : (w.id === 'win_friends' ? 30 : ((w.id === 'subconscious' || w.id === 'atomic') ? 40 : 48))))))));
+        const desc = isNoor ? "60-Day Qur'an Vocabulary & Prayer Mastery" : (isLaws ? '48 days to understand the laws by Robert Greene' : (w.subtitle || w.track || 'Daily mastery challenge'));
+        return { w, icon, label, targetDays, desc };
+      });
+
+      const filteredCommitted = q
+        ? committedItems.filter(it => it.label.toLowerCase().includes(q) || it.desc.toLowerCase().includes(q))
+        : committedItems;
+
+      const committedCards = filteredCommitted.map(({ w, icon, label, targetDays, desc }) => `
+        <div class="sq-card p-3.5 border border-emerald-400/25 flex items-center justify-between gap-3">
+          <div class="min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="text-base">${icon}</span>
+              <span class="text-sm font-bold text-white truncate">${label}</span>
+            </div>
+            <div class="text-[11px] text-slate-400 mt-0.5 truncate">${desc}</div>
+            <div class="flex items-center gap-2 mt-1.5 text-[11px] font-semibold">
+              <span class="text-indigo-300">Day ${w.day}/${targetDays}</span>
+              <span class="text-orange-300">🔥 ${w.streak || 0}</span>
+            </div>
+          </div>
+          <button onclick="enterOpenedApp('${w.id}', 'world')" class="shrink-0 btn-battle px-3.5 py-2 rounded-xl text-xs font-bold">
+            Open →
+          </button>
+        </div>
+      `).join('');
+
+      const unstartedAll = getAppsCatalogList().filter(item => !(commitments[item.id] && commitments[item.id].agreed));
+      const filteredUnstarted = q
+        ? unstartedAll.filter(item => item.name.toLowerCase().includes(q) || item.desc.toLowerCase().includes(q))
+        : unstartedAll;
+
+      const unstartedCards = filteredUnstarted.map(item => `
         <div class="sq-card p-3.5 border border-white/10 flex items-center justify-between gap-3">
           <div class="min-w-0">
             <div class="flex items-center gap-2">
@@ -2673,6 +2762,70 @@
           </button>
         </div>
       `).join('');
+
+      const enrolledSection = `
+        <div class="space-y-2">
+          <div class="flex items-center justify-between px-1">
+            <span class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-300 flex items-center gap-1.5">
+              <span>✅ Enrolled Books</span>
+            </span>
+            <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-400/25 font-bold">${filteredCommitted.length}</span>
+          </div>
+          ${committedCards || `
+            <div class="p-3 rounded-xl bg-slate-900/60 border border-white/10 text-center text-[11px] text-slate-400">
+              ${committedWorlds.length === 0 ? 'No enrolled books yet. Tap Start → below to enroll.' : 'No enrolled books match your search.'}
+            </div>
+          `}
+        </div>
+      `;
+
+      const partitionDivider = `
+        <div class="flex items-center gap-2.5 py-1">
+          <div class="h-px flex-1 bg-white/15"></div>
+          <span class="text-[10px] font-bold uppercase tracking-widest text-slate-400">Not Enrolled</span>
+          <div class="h-px flex-1 bg-white/15"></div>
+        </div>
+      `;
+
+      const notEnrolledSection = `
+        <div class="space-y-2">
+          <div class="flex items-center justify-between px-1">
+            <span class="text-[11px] font-extrabold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
+              <span>📚 Available to Enroll</span>
+            </span>
+            <span class="text-[10px] px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 border border-white/10 font-bold">${filteredUnstarted.length}</span>
+          </div>
+          ${unstartedCards || `
+            <div class="p-3 rounded-xl bg-slate-900/60 border border-white/10 text-center text-[11px] text-slate-400">
+              ${unstartedAll.length === 0 ? 'You have enrolled in every book!' : 'No available books match your search.'}
+            </div>
+          `}
+        </div>
+      `;
+
+      return `${enrolledSection}${partitionDivider}${notEnrolledSection}`;
+    }
+
+    function filterAppsSection(val, clearInput = false) {
+      state.apps.searchQuery = val || '';
+      if (clearInput) {
+        const inp = document.getElementById('appsSearchInput');
+        if (inp) { inp.value = ''; inp.focus(); }
+      }
+      const clr = document.getElementById('appsSearchClear');
+      if (clr) clr.classList.toggle('hidden', !state.apps.searchQuery);
+      const container = document.getElementById('appsCatalogContainer');
+      if (container) {
+        const commitments = state.apps.commitments || {};
+        const committedWorlds = state.apps.worlds.filter(w => commitments[w.id] && commitments[w.id].agreed);
+        container.innerHTML = renderAppsListPartitionHtml(committedWorlds, state.apps.searchQuery);
+      }
+    }
+
+    function renderAppsPreview(committedWorlds) {
+      const overallStreak = computeStreak(state.selectedDate);
+      const q = state.apps.searchQuery || '';
+      const safeQ = q.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
       return `
         <div class="space-y-2.5">
@@ -2697,8 +2850,15 @@
             </button>
           </div>
 
-          ${committedCards ? `<div class="space-y-2">${committedCards}</div>` : ''}
-          ${unstartedCards ? `<div class="space-y-2">${unstartedCards}</div>` : ''}
+          <div class="relative">
+            <span class="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs pointer-events-none">🔍</span>
+            <input id="appsSearchInput" type="text" value="${safeQ}" oninput="filterAppsSection(this.value)" placeholder="Search book name..." class="w-full pl-8 pr-8 py-2 rounded-xl bg-slate-900/90 border border-white/10 focus:border-indigo-400/60 focus:outline-none text-xs text-slate-100 placeholder-slate-500" />
+            <button id="appsSearchClear" onclick="filterAppsSection('', true)" class="${q ? '' : 'hidden '}absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white text-xs font-bold px-1">✕</button>
+          </div>
+
+          <div id="appsCatalogContainer" class="space-y-3">
+            ${renderAppsListPartitionHtml(committedWorlds, q)}
+          </div>
 
           <div class="sq-card p-3 border border-white/10 flex items-center justify-between gap-3">
             <div class="min-w-0">
@@ -2981,11 +3141,7 @@
               <button disabled class="w-full py-2.5 rounded-xl text-xs font-bold bg-slate-800/60 text-slate-500 border border-white/5 mb-2 cursor-not-allowed">
                 🔒 Next 10 Words Locked Until Tomorrow
               </button>
-            ` : `
-              <button onclick="openFlashcardBattle()" class="w-full btn-battle py-2.5 rounded-xl text-xs tracking-wide mb-2 shadow-lg shadow-pink-500/20">
-                ⚔️ ENTER FLASHCARD BATTLE (+50 XP)
-              </button>
-            `}
+            ` : ''}
             <div class="grid ${isNoor ? 'grid-cols-2' : 'grid-cols-1'} gap-2">
               <button onclick="openCumulativeReader()" class="w-full py-2 rounded-xl text-xs font-semibold bg-slate-800/90 hover:bg-slate-700/80 text-slate-200 border border-white/10">
                 📖 ${isNoor ? `1st → ${ordinal(world.day)} Day Reader` : `Read Day 1 → Day ${world.day}`}
@@ -3559,20 +3715,64 @@
       },
       getLimitStatus: function() {
         const c = state.blocks.shortsCount || 0;
-        return { count: c, limit: state.blocks.shortsLimit || 20, reached: c >= (state.blocks.shortsLimit || 20), warningsTriggered: Math.floor(c / 20) };
+        const limit = state.blocks.shortsLimit || 20;
+        return { count: c, limit: limit, reached: c >= limit, warningsTriggered: Math.floor(c / Math.max(1, limit)) };
+      },
+      isShortsBlocked: function() {
+        const b = state.blocks || {};
+        const mode = b.shortsBlockMode || 'limit';
+        const unlocked = !!(b.unlockedUntil && Date.now() < b.unlockedUntil);
+        const limit = b.shortsLimit || 20;
+        const count = b.shortsCount || 0;
+        const blocked = !!b.androidBlockingEnabled && !unlocked && (mode === 'always' || (mode === 'limit' && count >= limit));
+        return { blocked: blocked, mode: mode, count: count, limit: limit, unlockedUntil: b.unlockedUntil || null };
       }
     };
 
-    const ANDROID_SHORTS_KOTLIN = `// 1. Add to ShortsAccessibilityService.kt (AccessibilityService)
-// Counts YouTube Shorts & Instagram Reels swipes and warns every 20 Shorts.
-if (event.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED && isShortVideoScreen(pkg)) {
-    val newCount = incrementTodayCount()
-    if (newCount > 0 && newCount % 20 == 0) {
-        NotificationHelper.showTwentyShortsWarning(this, newCount)
+    function quickAddShorts(delta) {
+      if (delta === 0) {
+        state.blocks.shortsCount = 0;
+        showToast('Shorts counter reset to 0');
+      } else {
+        state.blocks.shortsCount = Math.max(0, (state.blocks.shortsCount || 0) + delta);
+        const mode = state.blocks.shortsBlockMode || 'limit';
+        if (state.blocks.androidBlockingEnabled && (mode === 'always' || state.blocks.shortsCount >= state.blocks.shortsLimit)) {
+          showToast('🚫 Shorts Blocker Triggered (' + state.blocks.shortsCount + ' Shorts)');
+        }
+      }
+      saveState();
+      render();
+    }
+
+    function setShortsBlockMode(mode) {
+      state.blocks.shortsBlockMode = mode;
+      saveState();
+      render();
+      const labels = { always: '🚫 Always Block Shorts ON', limit: '⏱️ Block After Daily Limit ON', off: '👁️ Monitor Only Mode' };
+      showToast(labels[mode] || 'Blocker mode updated');
+    }
+
+    const ANDROID_SHORTS_KOTLIN = `// ShortsAccessibilityService.kt — Auto-Count & Block YouTube Shorts + Instagram Reels
+override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+    val pkg = event?.packageName?.toString() ?: return
+    val root = rootInActiveWindow ?: return
+    val isShort = isYouTubeShortsNode(root, pkg) || isInstagramReelsNode(root, pkg)
+    if (!isShort) return
+
+    if (event.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED) {
+        val count = incrementTodayCount()
+        webView?.evaluateJavascript("window.StudyQuestAndroid.reportShortsCount($count)", null)
+    }
+    if (shouldBlockShortsNow()) {
+        // Instantly exit Shorts/Reels back to normal feed
+        performGlobalAction(GLOBAL_ACTION_BACK)
+        showBlockedToast("🚫 Shorts Blocked by Ateeb Quest")
     }
 }
-// 2. Push live count into Ateeb StudyQuest WebView when app opens:
-// webView.evaluateJavascript("window.StudyQuestAndroid.reportShortsCount($todayCount)", null)`;
+private fun isYouTubeShortsNode(root: AccessibilityNodeInfo, pkg: String) =
+    pkg == "com.google.android.youtube" && root.findAccessibilityNodeInfosByViewId("com.google.android.youtube:id/reel_recycler").isNotEmpty()
+private fun isInstagramReelsNode(root: AccessibilityNodeInfo, pkg: String) =
+    pkg == "com.instagram.android" && root.findAccessibilityNodeInfosByViewId("com.instagram.android:id/clips_viewer_view_pager").isNotEmpty()`;
 
     function openAndroidBridgeModal() {
       const status = window.StudyQuestAndroid.getLimitStatus();
@@ -3616,6 +3816,10 @@ if (event.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED && isShortVideoScre
       const yearlyDays = (yearlyHours / 24).toFixed(1);
       const dailyMinsWasted = Math.round(dailyShortsSec / 60);
 
+      const blockMode = b.shortsBlockMode || 'limit';
+      const isUnlockedNow = !!(b.unlockedUntil && Date.now() < b.unlockedUntil);
+      const shortsBlockedNow = !!b.androidBlockingEnabled && !isUnlockedNow && (blockMode === 'always' || (blockMode === 'limit' && b.shortsCount >= b.shortsLimit));
+
       const requiredPhrase = 'I choose my goals over easy dopamine';
       const phraseMatches = (b.unlockPhraseInput || '').trim().toLowerCase() === requiredPhrase.toLowerCase();
 
@@ -3628,21 +3832,24 @@ if (event.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED && isShortVideoScre
 
           <div class="mb-3.5">
             <div class="flex items-center justify-between mb-1">
-              <span class="text-xs text-slate-300">Shorts & Reels Scrolls (Warn every 20)</span>
+              <span class="text-xs text-slate-300">Shorts & Reels Scrolls (Warn every ${b.shortsLimit})</span>
               <button onclick="openAndroidBridgeModal()" class="text-[10px] px-2 py-0.5 rounded bg-indigo-500/20 text-indigo-300 border border-indigo-400/30 font-semibold">📱 Android Bridge</button>
             </div>
             <div class="flex items-center justify-between mb-1.5">
-              <span class="text-xl font-extrabold ${b.shortsCount >= 20 ? 'text-rose-300' : 'text-indigo-300'}">${b.shortsCount} <span class="text-slate-400 text-sm">/ ${b.shortsLimit}</span></span>
-              <div class="flex items-center gap-2">
-                <span class="text-[11px] text-slate-400">${shortsPct}% used</span>
-                <button onclick="recordShortsWatch(1)" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-white/10">+1 Short</button>
+              <span class="text-xl font-extrabold ${b.shortsCount >= b.shortsLimit ? 'text-rose-300' : 'text-indigo-300'}">${b.shortsCount} <span class="text-slate-400 text-sm">/ ${b.shortsLimit}</span></span>
+              <div class="flex items-center gap-1.5 flex-wrap justify-end">
+                <span class="text-[11px] text-slate-400 mr-1">${shortsPct}%</span>
+                <button onclick="quickAddShorts(1)" class="px-2 py-1 rounded-lg text-[11px] font-bold bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-200 border border-indigo-400/30">+1</button>
+                <button onclick="quickAddShorts(5)" class="px-2 py-1 rounded-lg text-[11px] font-bold bg-indigo-500/20 hover:bg-indigo-500/30 text-indigo-200 border border-indigo-400/30">+5</button>
+                <button onclick="quickAddShorts(0)" class="px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-800 hover:bg-slate-700 text-slate-300 border border-white/10">Reset</button>
+                <button onclick="openCustomShortsModal()" class="px-2 py-1 rounded-lg text-[11px] font-bold bg-slate-800 hover:bg-slate-700 text-amber-300 border border-white/10">Custom</button>
               </div>
             </div>
             <div class="w-full h-2 rounded-full bg-slate-900 overflow-hidden mb-1.5">
-              <div class="h-full rounded-full ${b.shortsCount >= 20 ? 'bg-gradient-to-r from-rose-500 to-amber-500' : 'bg-gradient-to-r from-indigo-500 to-purple-500'}" style="width:${shortsPct}%"></div>
+              <div class="h-full rounded-full ${b.shortsCount >= b.shortsLimit ? 'bg-gradient-to-r from-rose-500 to-amber-500' : 'bg-gradient-to-r from-indigo-500 to-purple-500'}" style="width:${shortsPct}%"></div>
             </div>
-            <div class="text-[10px] px-2 py-1 rounded-lg ${b.shortsCount >= 20 ? 'bg-rose-950/60 border border-rose-400/30 text-rose-200 font-semibold' : 'bg-slate-900/70 text-slate-400'}">
-              ${b.shortsCount >= 20 ? `⚠️ Limit Reached (${b.shortsCount} Shorts · ${Math.floor(b.shortsCount / 20)}× 20-Short warning triggered). Next warning at ${(Math.floor(b.shortsCount / 20) + 1) * 20}.` : `✅ Within limit · Warning triggers at 20, 40, 60... Shorts`}
+            <div class="text-[10px] px-2 py-1 rounded-lg ${b.shortsCount >= b.shortsLimit ? 'bg-rose-950/60 border border-rose-400/30 text-rose-200 font-semibold' : 'bg-slate-900/70 text-slate-400'}">
+              ${b.shortsCount >= b.shortsLimit ? `⚠️ Limit Reached (${b.shortsCount} Shorts · ${Math.floor(b.shortsCount / Math.max(1, b.shortsLimit))}× ${b.shortsLimit}-Short warning triggered). Next warning at ${(Math.floor(b.shortsCount / Math.max(1, b.shortsLimit)) + 1) * Math.max(1, b.shortsLimit)}.` : `✅ Within limit · Warning triggers at ${b.shortsLimit}, ${b.shortsLimit * 2}, ${b.shortsLimit * 3}... Shorts`}
             </div>
           </div>
 
@@ -3655,7 +3862,7 @@ if (event.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED && isShortVideoScre
               <span class="text-xl font-extrabold text-indigo-300">${b.appMinutes} <span class="text-slate-400 text-sm">/ ${b.appLimit} min</span></span>
               <div class="flex items-center gap-2">
                 <span class="text-[11px] text-slate-400">${appPct}% used</span>
-                <button onclick="state.blocks.appMinutes+=5; saveState(); render();" class="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-800 hover:bg-slate-700 text-slate-200 border border-white/10">+5 min</button>
+                <button onclick="openCustomAppMinutesModal()" class="px-2.5 py-1 rounded-lg text-[11px] font-bold bg-slate-800 hover:bg-slate-700 text-amber-300 border border-white/10">Custom</button>
               </div>
             </div>
             <div class="w-full h-2 rounded-full bg-slate-900 overflow-hidden">
@@ -3666,16 +3873,50 @@ if (event.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED && isShortVideoScre
           <div class="text-[10px] text-slate-400">Source: BlocksPlugin Android Accessibility Service · Syncing live · Local only</div>
         </div>
 
-        <!-- 2. Yearly Impact Calculator -->
-        <div class="sq-card-amber p-3">
-          <div class="text-xs font-semibold text-amber-300 mb-1.5">⚠️ Yearly Impact Calculator (45s per Short)</div>
-          <div class="text-base font-extrabold text-white leading-snug mb-2">
-            At ${b.shortsLimit} Shorts a day, you spend ${yearlyDays} full 24-hr days a year on Shorts
+        <!-- CONNECTORS (SCREEN TIME CHECK) -->
+        <div class="sq-card p-3">
+          <div class="flex items-center justify-between mb-2">
+            <div>
+              <div class="text-xs font-bold text-white">🔌 Connectors (Screen Time Check)</div>
+              <div class="text-[10px] text-slate-400">Connect apps to verify daily screen time (&lt; 1 hr)</div>
+            </div>
           </div>
-          <div class="text-[11px] text-slate-300 space-y-1">
-            <div>🕒 ${yearlyHours} hours / year · ${dailyMinsWasted} minutes every single day wasted</div>
-            <div>📅 That is ${yearlyHours} hours you could put into your study goals and Arabic memorization.</div>
+          <div class="grid grid-cols-2 gap-2">
+            ${['digitalWellbeing', 'regain'].map(k => {
+              const c = (state.connectors && state.connectors[k]) || { name: k, connected: false, screenTimeMins: null };
+              const under = c.connected && c.screenTimeMins !== null && c.screenTimeMins < 60;
+              return `
+                <button onclick="openConnectorModal('${k}')" class="p-2 rounded-xl text-left border transition ${c.connected ? (under ? 'bg-emerald-950/50 border-emerald-400/40' : 'bg-amber-950/40 border-amber-400/40') : 'bg-slate-900/70 border-white/10 hover:border-white/25'}">
+                  <div class="text-[11px] font-bold text-white truncate">${c.name}</div>
+                  <div class="text-[10px] mt-0.5 ${c.connected ? (under ? 'text-emerald-300' : 'text-amber-300') : 'text-slate-400'}">
+                    ${c.connected ? (c.screenTimeMins !== null ? `${c.screenTimeMins}m` : 'Connected') : 'Connect'}
+                  </div>
+                </button>
+              `;
+            }).join('')}
           </div>
+        </div>
+
+        <!-- 2. Adjust Daily Limits -->
+        <div class="sq-card p-3">
+          <div class="text-xs font-semibold text-white mb-3">⚙️ Adjust Daily Limits (Reset at Midnight)</div>
+          <div class="space-y-2.5 text-xs mb-2.5">
+            ${[
+              ['App Time Limit', `${b.appLimit} minutes`, `${b.appLimit} min`, 'appLimit', 5],
+              ['Shorts Daily Limit', `${b.shortsLimit} Shorts`, `${b.shortsLimit}`, 'shortsLimit', 2],
+              ['Unlock Duration', `${b.unlockDuration} minutes`, `${b.unlockDuration} min`, 'unlockDuration', 1]
+            ].map(([title, sub, val, key, step]) => `
+              <div class="flex items-center justify-between bg-slate-900/70 border border-white/10 rounded-xl px-3 py-2">
+                <span class="text-slate-200">${title}: ${sub}</span>
+                <div class="flex items-center gap-2">
+                  <button onclick="adjustLimit('${key}', -${step})" class="w-6 h-6 rounded-md bg-slate-800 text-slate-200 font-bold">-</button>
+                  <span class="w-12 text-center font-semibold text-white">${val}</span>
+                  <button onclick="adjustLimit('${key}', ${step})" class="w-6 h-6 rounded-md bg-slate-800 text-slate-200 font-bold">+</button>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+          <div class="text-[10px] text-slate-400">Reset Cycle: Automatic local day rollover at 12:00 AM Midnight.</div>
         </div>
 
         <!-- 3. Unlock Challenge -->
@@ -3713,21 +3954,30 @@ if (event.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED && isShortVideoScre
 
         <!-- 4. Android App Blocking -->
         <div class="sq-card p-3">
-          <div class="flex items-center justify-between mb-2">
-            <span class="text-xs font-semibold text-white">🛡️ Android App Blocking</span>
-            <span class="text-[10px] px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-400/30">● ${b.androidBlockingEnabled ? 'Active (Accessibility Service)' : 'Paused'}</span>
+          <div class="flex items-center justify-between mb-2 gap-2">
+            <span class="text-xs font-semibold text-white">🛡️ Shorts &amp; Reels Blocker</span>
+            <span class="text-[10px] px-2 py-0.5 rounded-full ${shortsBlockedNow ? 'bg-rose-500/20 text-rose-300 border border-rose-400/40 font-bold' : b.androidBlockingEnabled ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/30' : 'bg-slate-800 text-slate-400 border border-white/10'}">● ${shortsBlockedNow ? '🚫 Blocking Shorts Now' : isUnlockedNow ? '🔓 Temporarily Unlocked' : b.androidBlockingEnabled ? 'Armed (Monitoring)' : 'Paused'}</span>
           </div>
-          <div class="flex items-center justify-between mb-2">
+          <div class="flex items-center justify-between mb-2.5">
             <div class="text-[11px] text-slate-300">
-              Accessibility Service Status <span class="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[10px] font-mono">ACTIVE (TYPE_ACCESSIBILITY_OVERLAY)</span>
+              Shorts Blocker Master Switch
             </div>
             <button onclick="state.blocks.androidBlockingEnabled=!state.blocks.androidBlockingEnabled; saveState(); render();" class="w-11 h-6 rounded-full p-0.5 transition ${b.androidBlockingEnabled ? 'bg-indigo-500' : 'bg-slate-700'}">
               <div class="w-5 h-5 rounded-full bg-white transition transform ${b.androidBlockingEnabled ? 'translate-x-5' : 'translate-x-0'}"></div>
             </button>
           </div>
-          <p class="text-[11px] text-slate-400 mb-2.5">Direct local hardware monitoring for com.google.android.youtube & com.instagram.android. 100% private, zero telemetry leaves device.</p>
-          <button onclick="showToast('Android Accessibility Settings bridged locally')" class="w-full py-2 rounded-xl text-xs font-semibold bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-white/10">
-            Configure Android Settings ⚙
+          <div class="grid grid-cols-3 gap-1.5 mb-2.5">
+            ${[
+              ['always', '🚫 Always Block'],
+              ['limit', `⏱️ After ${b.shortsLimit}`],
+              ['off', '👁️ Monitor Only']
+            ].map(([mode, label]) => `
+              <button onclick="setShortsBlockMode('${mode}')" class="py-1.5 px-1.5 rounded-lg text-[10px] font-bold border transition ${blockMode === mode ? 'bg-indigo-500/30 border-indigo-400 text-white' : 'bg-slate-900/70 border-white/10 text-slate-400 hover:text-slate-200'}">${label}</button>
+            `).join('')}
+          </div>
+          <p class="text-[11px] text-slate-400 mb-2.5">Targets YouTube Shorts &amp; Instagram Reels. Note: Chrome PWAs cannot block other apps directly—use the Android APK Accessibility Bridge below for automatic blocking.</p>
+          <button onclick="openAndroidBridgeModal()" class="w-full py-2 rounded-xl text-xs font-semibold bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-white/10">
+            Configure Android Shorts Blocker ⚙
           </button>
         </div>
 
@@ -3761,42 +4011,18 @@ if (event.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED && isShortVideoScre
           </div>
         </div>
 
-        <!-- 6. Adjust Daily Limits -->
-        <div class="sq-card p-3">
-          <div class="text-xs font-semibold text-white mb-3">⚙️ Adjust Daily Limits (Reset at Midnight)</div>
-          <div class="space-y-2.5 text-xs mb-2.5">
-            ${[
-              ['App Time Limit', `${b.appLimit} minutes`, `${b.appLimit} min`, 'appLimit', 5],
-              ['Shorts Daily Limit', `${b.shortsLimit} Shorts`, `${b.shortsLimit}`, 'shortsLimit', 2],
-              ['Unlock Duration', `${b.unlockDuration} minutes`, `${b.unlockDuration} min`, 'unlockDuration', 1]
-            ].map(([title, sub, val, key, step]) => `
-              <div class="flex items-center justify-between bg-slate-900/70 border border-white/10 rounded-xl px-3 py-2">
-                <span class="text-slate-200">${title}: ${sub}</span>
-                <div class="flex items-center gap-2">
-                  <button onclick="adjustLimit('${key}', -${step})" class="w-6 h-6 rounded-md bg-slate-800 text-slate-200 font-bold">-</button>
-                  <span class="w-12 text-center font-semibold text-white">${val}</span>
-                  <button onclick="adjustLimit('${key}', ${step})" class="w-6 h-6 rounded-md bg-slate-800 text-slate-200 font-bold">+</button>
-                </div>
-              </div>
-            `).join('')}
+        <!-- 6. Yearly Impact Calculator -->
+        <div class="sq-card-amber p-3">
+          <div class="text-xs font-semibold text-amber-300 mb-1.5">⚠️ Yearly Impact Calculator (45s per Short)</div>
+          <div class="text-base font-extrabold text-white leading-snug mb-2">
+            At ${b.shortsLimit} Shorts a day, you spend ${yearlyDays} full 24-hr days a year on Shorts
           </div>
-          <div class="text-[10px] text-slate-400">Reset Cycle: Automatic local day rollover at 12:00 AM Midnight.</div>
+          <div class="text-[11px] text-slate-300 space-y-1">
+            <div>🕒 ${yearlyHours} hours / year · ${dailyMinsWasted} minutes every single day wasted</div>
+            <div>📅 That is ${yearlyHours} hours you could put into your study goals and Arabic memorization.</div>
+          </div>
         </div>
 
-        <!-- 7. Permanent Block (Simulation Preview) -->
-        <div class="sq-card p-3">
-          <div class="flex items-center justify-between mb-1.5">
-            <span class="text-xs font-semibold text-white">🔒 Permanent Block (Simulation Preview)</span>
-            <div class="flex gap-1">
-              <span class="text-[9px] px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 font-bold">PREVIEW ONLY</span>
-            </div>
-          </div>
-          <p class="text-[11px] text-slate-400 mb-3">Hypothetically permanently block YouTube Shorts & Instagram Reels on this device for ₹4.</p>
-          <button onclick="simulatePermanentBlock()" class="w-full py-2.5 rounded-xl text-xs font-bold bg-gradient-to-r from-blue-500 to-purple-500 text-white mb-2">
-            ${b.permanentBlocked ? 'Permanent Block Simulated ✓' : 'Pay ₹4 to Permanently Block 🔒'}
-          </button>
-          <div class="text-[10px] text-slate-500 text-center">Design simulation only · No actual payment or banking linked · Local testing mode.</div>
-        </div>
       `;
     }
 
@@ -3838,16 +4064,6 @@ if (event.eventType == AccessibilityEvent.TYPE_VIEW_SCROLLED && isShortVideoScre
       showToast(`Exempted ${mins} study minutes from app limits`);
     }
 
-    function simulatePermanentBlock() {
-      openModal(`
-        <div class="text-sm font-bold text-white mb-2">Permanent Block (Simulation Preview)</div>
-        <p class="text-xs text-slate-300 mb-3">This is a local design simulation only. No real payment, UPI, or banking account is connected yet.</p>
-        <div class="flex justify-end gap-2">
-          <button onclick="closeModal()" class="px-3 py-1.5 rounded-lg text-xs bg-slate-800 text-slate-300">Close</button>
-          <button onclick="state.blocks.permanentBlocked=true; saveState(); closeModal(); render(); showToast('Simulated permanent block active');" class="btn-violet px-4 py-1.5 rounded-lg text-xs">Simulate Lock</button>
-        </div>
-      `);
-    }
 
     // ==================== MODALS ====================
     function openTaskManagerModal() {
@@ -5367,15 +5583,6 @@ Your Ateeb Quest password is: ${pw}`);
           </div>
         </div>
 
-        <!-- Quest Text Assistance Status -->
-        <div class="p-3 rounded-xl bg-slate-900/90 border border-indigo-400/25 mb-3 flex items-center justify-between text-xs">
-          <div>
-            <div class="font-bold text-slate-200">🎤 Quest Text Assistance</div>
-            <div class="text-[11px] text-emerald-300">Always active on top bar</div>
-          </div>
-          <span class="px-2.5 py-1 rounded-full text-[11px] font-bold bg-indigo-500/25 text-indigo-200 border border-indigo-400/35">Always On</span>
-        </div>
-
         ${renderAppearanceControlsHtml('settings')}
 
         <!-- App & Slot Size Customization -->
@@ -5406,24 +5613,6 @@ Your Ateeb Quest password is: ${pw}`);
             <input type="range" min="75" max="135" step="5" value="${(state.layoutSettings?.slotScale)||100}"
               oninput="if(!state.layoutSettings) state.layoutSettings={appWidth:416,slotScale:100,slotSizes:{}}; state.layoutSettings.slotScale=Number(this.value); document.getElementById('lblSlotScale').textContent=this.value+'%'; applyLayoutSettings(); saveState();"
               class="w-full accent-indigo-500" />
-          </div>
-          <div>
-            <div class="text-[11px] text-slate-300 mb-1.5 font-semibold">Customize Individual Slots</div>
-            <div class="space-y-1.5 max-h-36 overflow-y-auto pr-1">
-              ${SLOT_KEYS.map(([k, label]) => {
-                const cur = (state.layoutSettings?.slotSizes && state.layoutSettings.slotSizes[k]) || 'normal';
-                return `
-                  <div class="flex items-center justify-between text-[11px] bg-slate-800/70 rounded-lg px-2 py-1">
-                    <span class="text-slate-200 truncate mr-2">${label}</span>
-                    <div class="flex gap-1 shrink-0">
-                      ${['compact', 'normal', 'large'].map(sz => `
-                        <button onclick="if(!state.layoutSettings) state.layoutSettings={appWidth:416,slotScale:100,slotSizes:{}}; if(!state.layoutSettings.slotSizes) state.layoutSettings.slotSizes={}; state.layoutSettings.slotSizes['${k}']='${sz}'; saveState(); render(); openSettingsModal();" class="px-1.5 py-0.5 rounded text-[10px] capitalize ${cur===sz ? 'bg-indigo-500 text-white font-semibold' : 'bg-slate-900 text-slate-400'}">${sz[0].toUpperCase()}</button>
-                      `).join('')}
-                    </div>
-                  </div>
-                `;
-              }).join('')}
-            </div>
           </div>
         </div>
 
@@ -5535,6 +5724,7 @@ Your Ateeb Quest password is: ${pw}`);
       const col = document.getElementById(colId);
       if (!col) return;
       if (colId === 'wheelHours') customWheelHours = Math.max(0, Math.min(23, idx));
+      else if (colId === 'wheelShorts') customWheelShorts = Math.max(0, Math.min(200, idx));
       else customWheelMins = Math.max(0, Math.min(59, idx));
       col.querySelectorAll('.wheel-item').forEach(el => {
         const v = parseInt(el.getAttribute('data-val'), 10);
@@ -5550,6 +5740,98 @@ Your Ateeb Quest password is: ${pw}`);
       }
       closeModal();
       setFocusPresetMins(total);
+    }
+
+    let customWheelShorts = 0;
+
+    function openCustomShortsModal() {
+      customWheelShorts = Math.max(0, Math.min(200, state.blocks.shortsCount || 0));
+      const shortsHtml = Array.from({ length: 201 }, (_, n) =>
+        `<div class="wheel-item ${n === customWheelShorts ? 'active' : ''}" data-val="${n}" onclick="snapWheelTo('wheelShorts', ${n})">${n}</div>`
+      ).join('');
+
+      openModal(`
+        <div class="flex items-center justify-between mb-3">
+          <div class="text-sm font-bold text-white">📱 Custom Shorts Count</div>
+          <button onclick="closeModal()" class="text-slate-400 text-sm">✕</button>
+        </div>
+        <div class="relative rounded-2xl bg-[#1c1d21] border border-white/10 px-6 py-3 mb-4 overflow-hidden">
+          <div class="flex justify-center text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+            <span class="w-24 text-center">Shorts</span>
+          </div>
+          <div class="relative">
+            <div class="pointer-events-none absolute left-2 right-2 top-[44px] h-[44px] border-y border-white/15"></div>
+            <div class="flex justify-center">
+              <div id="wheelShorts" class="wheel-col w-24" onscroll="onWheelScroll('wheelShorts')">
+                <div style="height:44px"></div>
+                ${shortsHtml}
+                <div style="height:44px"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <button onclick="applyCustomShortsCount()" class="w-full btn-battle py-2.5 rounded-xl text-xs font-bold">Set Shorts</button>
+      `);
+      setTimeout(() => {
+        snapWheelTo('wheelShorts', customWheelShorts, false);
+      }, 20);
+    }
+
+    function applyCustomShortsCount() {
+      closeModal();
+      setExactShortsCount(customWheelShorts);
+    }
+
+    function openCustomAppMinutesModal() {
+      const totalMins = Math.max(0, state.blocks.appMinutes || 0);
+      customWheelHours = Math.min(23, Math.floor(totalMins / 60));
+      customWheelMins = totalMins % 60;
+      const hoursHtml = Array.from({ length: 24 }, (_, h) =>
+        `<div class="wheel-item ${h === customWheelHours ? 'active' : ''}" data-val="${h}" onclick="snapWheelTo('wheelHours', ${h})">${String(h).padStart(2, '0')}</div>`
+      ).join('');
+      const minsHtml = Array.from({ length: 60 }, (_, m) =>
+        `<div class="wheel-item ${m === customWheelMins ? 'active' : ''}" data-val="${m}" onclick="snapWheelTo('wheelMins', ${m})">${String(m).padStart(2, '0')}</div>`
+      ).join('');
+
+      openModal(`
+        <div class="flex items-center justify-between mb-3">
+          <div class="text-sm font-bold text-white">⏱️ Custom App Time</div>
+          <button onclick="closeModal()" class="text-slate-400 text-sm">✕</button>
+        </div>
+        <div class="relative rounded-2xl bg-[#1c1d21] border border-white/10 px-6 py-3 mb-4 overflow-hidden">
+          <div class="flex justify-center gap-10 text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+            <span class="w-16 text-center">Hours</span>
+            <span class="w-16 text-center">Minutes</span>
+          </div>
+          <div class="relative">
+            <div class="pointer-events-none absolute left-2 right-2 top-[44px] h-[44px] border-y border-white/15"></div>
+            <div class="flex justify-center gap-10">
+              <div id="wheelHours" class="wheel-col w-16" onscroll="onWheelScroll('wheelHours')">
+                <div style="height:44px"></div>
+                ${hoursHtml}
+                <div style="height:44px"></div>
+              </div>
+              <div id="wheelMins" class="wheel-col w-16" onscroll="onWheelScroll('wheelMins')">
+                <div style="height:44px"></div>
+                ${minsHtml}
+                <div style="height:44px"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+        <button onclick="applyCustomAppMinutes()" class="w-full btn-battle py-2.5 rounded-xl text-xs font-bold">Set App Time</button>
+      `);
+      setTimeout(() => {
+        snapWheelTo('wheelHours', customWheelHours, false);
+        snapWheelTo('wheelMins', customWheelMins, false);
+      }, 20);
+    }
+
+    function applyCustomAppMinutes() {
+      state.blocks.appMinutes = (customWheelHours * 60) + customWheelMins;
+      saveState();
+      render();
+      closeModal();
     }
 
     function openFocusChallengeStudyModal(appId) {
