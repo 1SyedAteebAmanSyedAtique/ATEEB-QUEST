@@ -190,32 +190,32 @@
     .sq-card {
       background: #121826;
       border: 1px solid rgba(148, 163, 184, 0.12);
-      border-radius: 14px;
+      border-radius: var(--sq-radius, 14px);
     }
     .sq-card-violet {
       background: linear-gradient(145deg, rgba(88, 28, 135, 0.22), rgba(18, 24, 38, 0.96));
       border: 1px solid rgba(139, 92, 246, 0.35);
-      border-radius: 14px;
+      border-radius: var(--sq-radius, 14px);
     }
     .sq-card-coral {
       background: linear-gradient(135deg, rgba(67, 56, 202, 0.22), rgba(159, 64, 52, 0.22), rgba(18, 24, 38, 0.96));
       border: 1px solid rgba(244, 114, 182, 0.25);
-      border-radius: 14px;
+      border-radius: var(--sq-radius, 14px);
     }
     .sq-card-amber {
       background: linear-gradient(145deg, rgba(120, 53, 15, 0.24), rgba(18, 24, 38, 0.96));
       border: 1px solid rgba(217, 119, 6, 0.35);
-      border-radius: 14px;
+      border-radius: var(--sq-radius, 14px);
     }
     .sq-card-teal {
       background: linear-gradient(145deg, rgba(13, 74, 88, 0.28), rgba(18, 24, 38, 0.96));
       border: 1px solid rgba(45, 212, 191, 0.25);
-      border-radius: 14px;
+      border-radius: var(--sq-radius, 14px);
     }
     .sq-card-noor-tier {
       background: linear-gradient(145deg, rgba(120, 53, 15, 0.2), rgba(131, 24, 67, 0.18), rgba(18, 24, 38, 0.96));
       border: 1px solid rgba(244, 114, 182, 0.45);
-      border-radius: 14px;
+      border-radius: var(--sq-radius, 14px);
     }
     .btn-violet {
       background: linear-gradient(135deg, #6366F1, #8B5CF6);
@@ -283,6 +283,15 @@
     .app-shell:not(.noor-shell-light) #headerTaskBadge {
       background: var(--sq-accent-soft) !important;
       border-color: var(--sq-accent-border) !important;
+    }
+    .app-shell:not(.noor-shell-light) > header,
+    .app-shell:not(.noor-shell-light) #bottomNav {
+      background: var(--sq-shell-bg, #0B0F19) !important;
+    }
+    .app-shell:not(.noor-shell-light) #voiceSendBtn {
+      background: var(--sq-accent-soft) !important;
+      color: var(--sq-accent) !important;
+      border: 1px solid var(--sq-accent-border);
     }
     .app-shell:not(.noor-shell-light) .btn-violet,
     .app-shell:not(.noor-shell-light) .btn-battle {
@@ -649,6 +658,10 @@
       return Math.round((b - a) / 86400000);
     }
 
+    function daysBetween(d1Str, d2Str) {
+      return diffDays(d1Str, d2Str);
+    }
+
     function isDateInExamRange(dateStr) {
       const ranges = state.examRanges || [];
       return ranges.some(r => r.start && r.end && dateStr >= r.start && dateStr <= r.end);
@@ -663,7 +676,6 @@
         seduction: 'seduction',
         atomic: 'atomic habits',
         quranic_stories: "qur'anic stories",
-        win_friends: 'win friends',
         seven_habits: '7 habits',
         cant_hurt_me: "can't hurt me",
         mindset: 'mindset',
@@ -1881,7 +1893,50 @@
         }
       }
 
-      showToast(`Quest Voice: "${raw}" — try "Add maths task", "Log ₹200 for books under Myself", or "Start 25 min timer"`);
+      if (lower === 'home' || lower === 'open home' || lower === 'go home') {
+        input.value = '';
+        switchTab('home');
+        return;
+      }
+      if (lower === 'apps' || lower === 'open apps' || lower === 'all apps') {
+        input.value = '';
+        switchTab('apps');
+        return;
+      }
+      if (lower === 'focus' || lower === 'open focus' || lower === 'timer') {
+        input.value = '';
+        switchTab('focus');
+        return;
+      }
+      if (lower === 'blocks' || lower === 'open blocks' || lower === 'shorts') {
+        input.value = '';
+        switchTab('blocks');
+        return;
+      }
+      if (lower === 'settings' || lower === 'open settings') {
+        input.value = '';
+        openSettingsModal();
+        return;
+      }
+      if (lower === 'color' || lower === 'colour' || lower === 'theme' || lower === 'open theme') {
+        input.value = '';
+        openQuickAppearanceModal();
+        return;
+      }
+      const openAppQuery = lower.replace(/^(open|launch|start|go to)\s+/, '').trim();
+      if (openAppQuery && state.apps && Array.isArray(state.apps.worlds)) {
+        const matchedWorld = state.apps.worlds.find(w =>
+          (w.name && w.name.toLowerCase().includes(openAppQuery)) ||
+          (w.id && w.id.toLowerCase() === openAppQuery)
+        );
+        if (matchedWorld) {
+          input.value = '';
+          launchUpgradeApp(matchedWorld.id);
+          return;
+        }
+      }
+
+      showToast(`Quest Text: "${raw}" — try "open blocks", "open noor", "add maths task", or "start 25 min timer"`);
     }
 
     // ==================== NAVIGATION & UI HELPERS ====================
@@ -2296,9 +2351,9 @@
         }
         titleEl.textContent = hdrTitle;
       }
-      state.showVoiceAssistant = false;
+      state.showVoiceAssistant = true;
       const vBar = document.getElementById('voiceAssistantBar');
-      if (vBar) vBar.classList.add('hidden');
+      if (vBar) vBar.classList.remove('hidden');
       syncWorldStreaks();
       const headerStreak = activeAppStreak !== null ? activeAppStreak : computeStreak(getLocalDateKey());
       const badge = document.getElementById('headerTaskBadge');
@@ -2344,8 +2399,17 @@
         if (!btn) return;
         const active = state.activeTab === t;
         btn.className = `flex flex-col items-center justify-center py-1 rounded-xl transition ${
-          active ? 'text-indigo-400 bg-indigo-500/10 border-t-2 border-indigo-400' : 'text-slate-500 hover:text-slate-300'
+          active ? 'border-t-2 font-semibold' : 'text-slate-500 hover:text-slate-300'
         }`;
+        if (active) {
+          btn.style.color = 'var(--sq-accent)';
+          btn.style.background = 'var(--sq-accent-soft)';
+          btn.style.borderTopColor = 'var(--sq-accent)';
+        } else {
+          btn.style.color = '';
+          btn.style.background = '';
+          btn.style.borderTopColor = '';
+        }
       });
     }
 
